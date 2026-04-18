@@ -1,0 +1,286 @@
+# API Contract: 问卷调研系统内部接口
+
+**Date**: 2026-04-18
+**Note**: 本项目为纯前端应用，无 HTTP API。本文件定义组件间的数据流契约（Data Flow Contract）。
+
+---
+
+## Overview
+
+由于没有后端 API，"API"在这里指的是 **模块/组件之间的接口约定**：
+
+| 层级 | 调用方 | 提供方 | 协议 |
+|------|--------|--------|------|
+| **DB Layer** | Hooks / Services | `lib/db/*.ts` | Dexie.js Table API |
+| **Hook Layer** | Components | `lib/hooks/*.ts` | React Custom Hooks (return `{ data, loading, error }`) |
+| **Component Props** | Parent → Child | `components/**/*.tsx` | TypeScript Interface Props |
+| **Context** | Any Component | `contexts/SurveyContext.tsx` | React.useContext() |
+
+---
+
+## 1. DB Layer Contracts (lib/db/)
+
+### 1.1 Survey Operations
+
+```typescript
+// lib/db/surveys.ts
+
+interface ISurveyRepo {
+  /** 创建新问卷（草稿状态） */
+  create(partial: Pick<Survey, 'title'>): Promise<Survey>;
+
+  /** 更新问卷信息 */
+  update(id: string, changes: Partial<Omit<Survey, 'id'>>): Promise<number>;
+
+  /** 按 ID 获取问卷（含题目和选项） */
+  getById(id: string): Promise<SurveyWithQuestions | undefined>;
+
+  /** 获取全部问卷（倒序） */
+  listAll(): Promise<Survey[]>;
+
+  /** 按状态筛选 */
+  listByStatus(status: SurveyStatus): Promise<Survey[]>;
+
+  /** 删除问卷及其关联数据（事务性） */
+  delete(id: string): Promise<void>;
+
+  /** 统计某问卷的题目数量 */
+  countQuestions(surveyId: string): Promise<number>;
+}
+
+/** 问卷聚合类型（含嵌套的题目和选项） */
+interface SurveyWithQuestions extends Survey {
+  questions: (Question & { options: Option[] })[];
+}
+```
+
+### 1.2 Question Operations
+
+```typescript
+// lib/db/questions.ts
+
+interface IQuestionRepo {
+  /** 添加题目到指定问卷 */
+  create(question: Omit<Question, 'id'>): Promise<string>;
+
+  /** 更新题目 */
+  update(id: string, changes: Partial<Omit<Question, 'id'>>): Promise<number>;
+
+  /** 删除题目（同时清理其选项） */
+  delete(id: string): Promise<void>;
+
+  /** 批量更新排序（拖拽后） */
+  reorder(items: { id: string; orderIndex: number }[]): Promise<void>;
+
+  /** 获取某问卷的所有题目（含选项，按 orderIndex 排序） */
+  listBySurvey(surveyId: string): Promise<(Question & { options: Option[] })[]>;
+}
+```
+
+### 1.3 Option Operations
+
+```typescript
+// lib/db/options.ts
+
+interface IOptionRepo {
+  /** 添加选项 */
+  create(option: Omit<Option, 'id'>): Promise<string>;
+
+  /** 更新选项标签 */
+  update(id: string, label: string): Promise<void>;
+
+  /** 删除选项 */
+  delete(id: string): Promise<void>;
+
+  /** 统计某题目的选项数量（容量校验用） */
+  countByQuestion(questionId: string): Promise<number>;
+}
+```
+
+### 1.4 Response & Answer Operations
+
+```typescript
+// lib/db/responses.ts
+
+interface IResponseRepo {
+  /** 提交答卷（含答案，事务性） */
+  submit(response: Omit<Response, 'id'>, answers: Omit<Answer, 'id'[]>): Promise<string>;
+
+  /** 获取某问卷的所有答卷（含答案） */
+  listBySurvey(surveyId: string): Promise<(Response & { answers: Answer[] })[]>;
+}
+```
+
+---
+
+## 2. Hook Layer Contracts (lib/hooks/)
+
+### 2.1 useSurvey Hook
+
+```typescript
+function useSurvey(): {
+  surveys: SurveyWithQuestions[];
+  isLoading: boolean;
+  error: Error | null;
+  createSurvey: (title?: string) => Promise<Survey>;       // US2.1
+  updateSurvey: (id: string, changes: Partial<Survey>) => void;
+  publishSurvey: (id: string) => Result<{ url: string }>;  // US3.1
+  unpublishSurvey: (id: string) => Result<void>;            // US3.3
+  deleteSurvey: (id: string) => Promise<void>;              // US5.2
+  refresh: () => void;
+};
+
+type Result<T> =
+  | { success: true; data: T }
+  | { success: false; error: string };
+```
+
+### 2.2 useAutoSave Hook (Scenario 2.7)
+
+```typescript
+function useAutoSave<T>(
+  data: T,
+  saveFn: (data: T) => Promise<void>,
+  options?: {
+    debounceMs?: number;  // 默认 500
+    enabled?: boolean;    // 默认 true
+  }
+): {
+  isSaving: boolean;
+  lastSavedAt: Date | null;
+  saveError: Error | null;
+  forceSave: () => void;  // 立即保存（跳过防抖）
+};
+```
+
+### 2.3 useConfetti Hook (Scenario 4.4)
+
+```typescript
+function useConfetti(): {
+  fire: (options?: ConfettiOptions) => void;
+  /** 内置的"问卷提交成功"预设 */
+  fireSuccessCelebration: () => void;
+};
+
+interface ConfettiOptions {
+  particleCount?: number;   // 默认 150
+  spread?: number;          // 默认 70
+  colors?: string[];        // 默认蓝白配色 ['#3B82F6', '#2563EB', '#60A5FA', '#93C5FD', '#FFFFFF']
+  origin?: { x: number; y: number }; // 默认 { x: 0.5, y: 0.6 }
+}
+```
+
+---
+
+## 3. Component Props Contracts (components/)
+
+### 3.1 SurveyCard (US1)
+
+```typescript
+interface SurveyCardProps {
+  survey: Survey & { questionCount: number };
+  onClick: (id: string) => void;       // 进入编辑或查看
+  onDelete: (id: string) => void;       // 触发删除确认 (US5.1)
+  onPublish?: (id: string) => void;     // 发布按钮 (US3.1)
+  onUnpublish?: (id: string) => void;   // 取消发布 (US3.3)
+  isCompact?: boolean;
+}
+```
+
+### 3.2 SurveyEditor (US2)
+
+```typescript
+interface SurveyEditorProps {
+  surveyId: string;
+  initialData: SurveyWithQuestions | null;
+  onSaveComplete?: (survey: Survey) => void;
+  onCancel?: () => void;
+}
+```
+
+### 3.3 QuestionItem (US2 - 编辑态)
+
+```typescript
+interface QuestionItemProps {
+  question: Question & { options: Option[] };
+  index: number;                         // 显示序号 (1-based)
+  isMaxQuestions?: boolean;              // US2.8 是否达到题目上限
+  onUpdate: (id: string, changes: Partial<Question>) => void;
+  onDelete: (id: string) => void;
+  onReorder: (dragIndex: number, hoverIndex: number) => void;
+  onAddOption?: (questionId: string) => void;
+  onRemoveOption?: (optionId: string) => void;
+  onUpdateOption?: (optionId: string, label: string) => void;
+}
+```
+
+### 3.4 QuestionRenderer (US4 - 填答态/只读)
+
+```typescript
+interface QuestionRendererProps {
+  question: Question & { options: Option[] };
+  value?: Answer['value'];               // 当前已填答案
+  onChange: (questionId: string, value: Answer['value']) => void;
+  error?: string;                        // 校验错误信息
+  readOnly?: boolean;                    // true = 预览模式不可交互
+}
+```
+
+### 3.5 CelebrationOverlay (US4.4)
+
+```typescript
+interface CelebrationOverlayProps {
+  visible: boolean;
+  onClose?: () => void;                  // 手动关闭（可选）
+  onRetake?: () => void;                 // "再填一份" 回调
+  autoHideMs?: number;                   // 默认 3000
+}
+```
+
+---
+
+## 4. Event Flow Contracts
+
+### 4.1 创建问卷完整流程
+
+```
+User: 点击 "新建问卷"
+  → SurveyList.onCreateClick()
+    → useSurvey.createSurvey("未命名问卷")
+      → db.surveys.create({ title: "未命名问卷", status: "draft" })
+        → router.push(`/survey/${newId}/edit`)
+          → SurveyEditor mount → load from DB → render empty form
+```
+
+### 4.2 填写并提交流程
+
+```
+User: 打开填写链接 /survey/[id]/fill
+  → SurveyFiller mount
+    → db.surveys.getById(id) → check status === "published"
+    → Render QuestionRenderer × N (readOnly=false)
+
+User: 点击 "提交"
+  → SurveyFiller.validate()
+    → Zod schema validate all required fields
+    → If invalid: highlight errors + scroll to first error (US4.2)
+    → If valid:
+      → db.responses.submit(surveyId, answers)  // transaction
+      → CelebrationOverlay visible = true
+      → useConfetti.fireSuccessCelebration()    // canvas-confetti
+      → Show "感谢参与！🎉" card
+      → After 3s: auto-hide overlay
+```
+
+### 4.3 删除问卷流程
+
+```
+User: 点击 SurveyCard 删除图标
+  → Dialog confirm: "确定要删除「{title}」吗？此操作无法撤销。" (US5.1)
+    → User confirms:
+      → useSurvey.deleteSurvey(id)
+        → db.transaction('rw', [surveys, questions, options, responses, answers], ...)
+          → Delete cascade: Survey → Questions → Options → Responses → Answers
+      → Sonner Toast: "「{title}」已删除" with undo button (US5.2)
+        → Undo click: restore from snapshot (5s window)
+```

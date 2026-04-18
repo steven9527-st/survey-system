@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+
+    --primary: 217.2 91.2% 59.8%;
+    --primary-foreground: 210 40% 98%;
+
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+
+    --accent: 217.2 91.2% 59.8%;
+    --accent-foreground: 210 40% 98%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 217.2 91.2% 59.8%;
+
+    --radius: 0.5rem;
+
+    /* Flat Design color system */
+    --flat-blue: #3B82F6;
+    --flat-blue-dark: #2563EB;
+    --flat-green: #22C55E;
+    --flat-green-dark: #16A34A;
+    --flat-orange: #F59E0B;
+    --flat-red: #EF4444;
+    --flat-purple: #8B5CF6;
+    --flat-bg: #F1F5F9;
+    --flat-surface: #FFFFFF;
+    --flat-border: #E2E8F0;
+    --flat-text: #1E293B;
+    --flat-text-muted: #64748B;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-[#F1F5F9] text-foreground font-sans antialiased;
+  }
+}
+
+/* Flat Design utility classes */
+.flat-card {
+  @apply bg-white border border-[#E2E8F0] rounded-lg;
+}
+
+.flat-card-hover {
+  @apply transition-colors duration-150 hover:border-[#3B82F6] hover:bg-blue-50/30;
+}
+
+.flat-badge-draft {
+  @apply bg-slate-100 text-slate-600 border border-slate-200;
+}
+
+.flat-badge-published {
+  @apply bg-green-100 text-green-700 border border-green-200;
+}
+
+/* Bento grid layout */
+.bento-grid {
+  @apply grid gap-3;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+.bento-grid-stats {
+  @apply grid gap-3 grid-cols-2 sm:grid-cols-4;
+}
