@@ -38,3 +38,9 @@ test-results/
 
 # spec-kit artifacts
 .specify/
+
+# local screenshots
+homepage*.png
+
+# playwright cli cache
+.playwright-cli/

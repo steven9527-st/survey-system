@@ -70,8 +70,8 @@ export default function HomePage() {
               icon={CheckCircle2}
               label="已发布"
               value={publishedCount}
-              color="text-[#22C55E]"
-              bg="bg-[#F0FDF4]"
+              color="text-[#D97706]"
+              bg="bg-[#FFFBEB]"
             />
             <StatCard
               icon={Edit3}
