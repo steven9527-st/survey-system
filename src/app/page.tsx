@@ -33,6 +33,26 @@ function StatCard({
   );
 }
 
+function Num({ children }: { children: number }) {
+  return <span className="text-[#3B82F6] font-semibold">{children}</span>;
+}
+
+function StatsSubtitle({
+  total,
+  published,
+  draft,
+}: {
+  total: number;
+  published: number;
+  draft: number;
+}) {
+  return (
+    <p className="text-[12px] text-[#94A3B8] mt-0.5">
+      共 <Num>{total}</Num> 份问卷，其中 <Num>{published}</Num> 份已发布，<Num>{draft}</Num> 份草稿
+    </p>
+  );
+}
+
 export default function HomePage() {
   const { surveys, isLoading, deleteSurvey, publishSurvey, unpublishSurvey } = useSurvey();
 
@@ -47,7 +67,17 @@ export default function HomePage() {
         {/* 页面标题 */}
         <div className="mb-4">
           <h2 className="text-[15px] font-semibold text-[#1E293B]">我的问卷</h2>
-          <p className="text-[12px] text-[#94A3B8] mt-0.5">管理和发布你创建的问卷</p>
+          {isLoading ? (
+            <Skeleton className="h-4 w-48 mt-0.5" />
+          ) : Array.isArray(surveys) ? (
+            <StatsSubtitle
+              total={surveys.length}
+              published={publishedCount}
+              draft={draftCount}
+            />
+          ) : (
+            <p className="text-[12px] text-[#94A3B8] mt-0.5">管理和发布你创建的问卷</p>
+          )}
         </div>
 
         {/* 统计 Bento 行 */}
